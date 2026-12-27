@@ -626,6 +626,8 @@ pub struct Crashpack {
     application_version: Option<String>,
     policy: RedactionPolicy,
     include_backtrace: bool,
+    limits: CaptureLimits,
+    chain_previous_hook: bool,
     metadata: BTreeMap<String, String>,
     tracing: Option<TracingRingBuffer>,
     attachments: Arc<Vec<Box<dyn AttachmentProvider>>>,
