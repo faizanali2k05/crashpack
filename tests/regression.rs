@@ -78,12 +78,22 @@ fn redaction_handles_common_credentials_and_paths() {
         policy.text("first\nat /home/me/secret file\nthird"),
         "first\nat [REDACTED]\nthird"
     );
-    assert_eq!(policy.text("  ordinary text\n second line  "), "  ordinary text\n second line  ");
-    assert_eq!(policy.text("ordinary /tmp password=\"hello\nsample-secret"), "ordinary [REDACTED]");
-    let custom = RedactionPolicy::new().block_key("CUSTOM_KEY").replacement("<hidden>");
+    assert_eq!(
+        policy.text("  ordinary text\n second line  "),
+        "  ordinary text\n second line  "
+    );
+    assert_eq!(
+        policy.text("ordinary /tmp password=\"hello\nsample-secret"),
+        "ordinary [REDACTED]"
+    );
+    let custom = RedactionPolicy::new()
+        .block_key("CUSTOM_KEY")
+        .replacement("<hidden>");
     assert_eq!(custom.text("custom-key: sample-secret"), "<hidden>");
     assert_eq!(
-        RedactionPolicy::new().redact_paths(false).text("at C:\\Users\\me"),
+        RedactionPolicy::new()
+            .redact_paths(false)
+            .text("at C:\\Users\\me"),
         "at C:\\Users\\me"
     );
 }
