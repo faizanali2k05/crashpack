@@ -1,6 +1,6 @@
 [package]
 name = "crashpack"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.88"
 publish = true
@@ -25,7 +25,6 @@ tracing = { version = "0.1", optional = true }
 tracing-subscriber = { version = "0.3", optional = true, features = ["registry"] }
 zip = { version = "2", optional = true, default-features = false, features = ["deflate"] }
 
-[dev-dependencies]
 tempfile = "3"
 
 [package.metadata.docs.rs]
