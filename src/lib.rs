@@ -253,7 +253,8 @@ fn truncate_text(mut text: String, max_bytes: usize) -> String {
 ///
 /// Text limits are measured in UTF-8 bytes after redaction. Attachment limits
 /// apply after providers return their bytes, and cannot constrain allocations
-/// within a provider. A zero limit disables that portion of the report.
+/// within a provider. Zero text/event limits omit or empty that data; a
+/// zero attachment limit rejects attachments that exceed it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CaptureLimits {
     /// Maximum bytes in the message, source filename, application version,
@@ -974,6 +975,20 @@ mod tests {
         let output = policy.metadata(&metadata);
         assert_eq!(output["api_token"], "[REDACTED]");
         assert_eq!(output["safe"], "[REDACTED]");
+    }
+
+    #[test]
+    fn nonblocking_capture_skips_busy_buffer() {
+        let buffer = TracingRingBuffer::new(2);
+        buffer.record("event");
+        let collector = CrashpackBuilder::new("unused")
+            .include_backtrace(false)
+            .tracing_buffer(buffer.clone())
+            .build();
+        let _locked = buffer.inner.lock().unwrap();
+        assert!(buffer.try_snapshot().is_none());
+        let report = collector.capture_inner("message", None, false, true).unwrap();
+        assert!(report.tracing_events.is_empty());
     }
 
     #[test]
