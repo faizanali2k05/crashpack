@@ -2,30 +2,54 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   checks:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        toolchain: [stable]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: ${{ matrix.toolchain }}
           components: rustfmt, clippy
-      - run: cargo fmt --all -- --check
-      - run: cargo clippy --all-targets --all-features -- -D warnings
-      - run: cargo test --all-features
-      - run: cargo test --doc --all-features
-      - run: cargo doc --all-features --no-deps
+      - run: cargo test --all-features --locked
+      - run: cargo test --no-default-features --locked
+      - run: cargo test --no-default-features --features tracing --locked
+      - run: cargo test --locked
+      - name: Rustdoc
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo doc --all-features --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - name: Package
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo package --all-features --locked
+      - name: Formatting
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo fmt --all --check
+      - name: Clippy all features
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo clippy --all-targets --all-features --locked -- -D warnings
+      - name: Clippy JSON only
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo clippy --all-targets --no-default-features --locked -- -D warnings
 
   msrv:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.88.0
-      - run: cargo test --all-features
+      - run: cargo test --all-features --locked
+      - run: cargo test --no-default-features --locked
