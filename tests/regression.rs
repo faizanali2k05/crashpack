@@ -149,23 +149,51 @@ fn limits_are_utf8_safe_and_recent_events_are_retained() {
     assert_eq!(report.metadata.len(), 1);
     assert_eq!(report.metadata["a"], "abcdef");
     assert_eq!(report.tracing_events, ["你", "12345"]);
-    assert_eq!(report.tracing_events.iter().map(String::len).sum::<usize>(), 8);
+    assert_eq!(
+        report.tracing_events.iter().map(String::len).sum::<usize>(),
+        8
+    );
 }
 
 #[test]
 fn rejects_unsafe_and_duplicate_attachment_names() {
-    for name in ["", ".", "..", "../context.txt", "C:secret", "a/b", "a\\b", "CON.txt", "LPT1.log", "a.", "a ", "a\nb", "a?b", "a:b", "名前.txt"] {
+    for name in [
+        "",
+        ".",
+        "..",
+        "../context.txt",
+        "C:secret",
+        "a/b",
+        "a\\b",
+        "CON.txt",
+        "LPT1.log",
+        "a.",
+        "a ",
+        "a\nb",
+        "a?b",
+        "a:b",
+        "名前.txt",
+    ] {
         let result = CrashpackBuilder::new("unused")
             .include_backtrace(false)
-            .attachment(Bytes { name: name.into(), data: vec![1] })
+            .attachment(Bytes {
+                name: name.into(),
+                data: vec![1],
+            })
             .build()
             .capture("test");
         assert!(result.is_err(), "accepted {name:?}");
     }
     let result = CrashpackBuilder::new("unused")
         .include_backtrace(false)
-        .attachment(Bytes { name: "Report.txt".into(), data: vec![] })
-        .attachment(Bytes { name: "report.TXT".into(), data: vec![] })
+        .attachment(Bytes {
+            name: "Report.txt".into(),
+            data: vec![],
+        })
+        .attachment(Bytes {
+            name: "report.TXT".into(),
+            data: vec![],
+        })
         .build()
         .capture("test");
     assert!(result.is_err());
@@ -196,8 +224,14 @@ fn attachment_limits_and_json_do_not_call_providers() {
         CrashpackBuilder::new(directory.path())
             .include_backtrace(false)
             .limits(limits)
-            .attachment(Bytes { name: "a.txt".into(), data: data_a })
-            .attachment(Bytes { name: "b.txt".into(), data: data_b })
+            .attachment(Bytes {
+                name: "a.txt".into(),
+                data: data_a,
+            })
+            .attachment(Bytes {
+                name: "b.txt".into(),
+                data: data_b,
+            })
             .build()
     };
     assert!(make(vec![0; 4], vec![0; 1]).capture("test").is_err());
@@ -206,7 +240,10 @@ fn attachment_limits_and_json_do_not_call_providers() {
 
     let collector = CrashpackBuilder::new(directory.path())
         .include_backtrace(false)
-        .limits(CaptureLimits { max_attachments: 0, ..limits })
+        .limits(CaptureLimits {
+            max_attachments: 0,
+            ..limits
+        })
         .attachment(NeverCall)
         .build();
     assert!(collector.capture("test").is_err());
@@ -225,7 +262,10 @@ fn concurrent_writes_publish_complete_distinct_files() {
             std::thread::spawn(move || collector.write_json(format!("message {i}")).unwrap())
         })
         .collect();
-    let paths: BTreeSet<_> = threads.into_iter().map(|thread| thread.join().unwrap()).collect();
+    let paths: BTreeSet<_> = threads
+        .into_iter()
+        .map(|thread| thread.join().unwrap())
+        .collect();
     assert_eq!(paths.len(), 16);
     for path in paths {
         let report: CrashReport = serde_json::from_reader(fs::File::open(path).unwrap()).unwrap();
@@ -233,7 +273,11 @@ fn concurrent_writes_publish_complete_distinct_files() {
     }
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 16);
     assert!(fs::read_dir(directory.path()).unwrap().all(|entry| {
-        entry.unwrap().path().extension().is_some_and(|ext| ext == "json")
+        entry
+            .unwrap()
+            .path()
+            .extension()
+            .is_some_and(|ext| ext == "json")
     }));
 }
 
@@ -254,7 +298,9 @@ fn output_error_does_not_overwrite_existing_file() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("not-a-directory");
     fs::write(&path, "keep me").unwrap();
-    let collector = CrashpackBuilder::new(&path).include_backtrace(false).build();
+    let collector = CrashpackBuilder::new(&path)
+        .include_backtrace(false)
+        .build();
     assert!(collector.write_json("test").is_err());
     assert_eq!(fs::read_to_string(path).unwrap(), "keep me");
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
@@ -267,15 +313,23 @@ fn zip_has_only_report_and_approved_attachment() {
     let directory = tempfile::tempdir().unwrap();
     let collector = CrashpackBuilder::new(directory.path())
         .include_backtrace(false)
-        .attachment(Bytes { name: "context.txt".into(), data: b"approved".to_vec() })
+        .attachment(Bytes {
+            name: "context.txt".into(),
+            data: b"approved".to_vec(),
+        })
         .build();
     let path = collector.write_zip("token=sample-secret").unwrap();
     let mut archive = zip::ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
     assert_eq!(archive.len(), 2);
-    let report: CrashReport = serde_json::from_reader(archive.by_name("report.json").unwrap()).unwrap();
+    let report: CrashReport =
+        serde_json::from_reader(archive.by_name("report.json").unwrap()).unwrap();
     assert_eq!(report.panic_message, "[REDACTED]");
     let mut data = String::new();
-    archive.by_name("attachments/context.txt").unwrap().read_to_string(&mut data).unwrap();
+    archive
+        .by_name("attachments/context.txt")
+        .unwrap()
+        .read_to_string(&mut data)
+        .unwrap();
     assert_eq!(data, "approved");
 }
 
@@ -284,11 +338,13 @@ fn zip_has_only_report_and_approved_attachment() {
 fn tracing_layer_redacts_sensitive_fields_and_custom_marker() {
     use tracing_subscriber::prelude::*;
     let ring = TracingRingBuffer::new(10);
-    let subscriber = tracing_subscriber::registry().with(
-        ring.layer(RedactionPolicy::new().replacement("<hidden>")),
-    );
+    let subscriber = tracing_subscriber::registry()
+        .with(ring.layer(RedactionPolicy::new().replacement("<hidden>")));
     tracing::subscriber::with_default(subscriber, || {
-        tracing::info!(authorization = "sample-secret", path = "C:\\Users\\sample-secret\\doc");
+        tracing::info!(
+            authorization = "sample-secret",
+            path = "C:\\Users\\sample-secret\\doc"
+        );
     });
     let events = ring.snapshot().join("\n");
     assert!(!events.contains("sample-secret"));
@@ -297,7 +353,9 @@ fn tracing_layer_redacts_sensitive_fields_and_custom_marker() {
 
 #[test]
 fn panic_hook_child() {
-    let Some(dir) = std::env::var_os("CRASHPACK_TEST_CHILD_DIR") else { return; };
+    let Some(dir) = std::env::var_os("CRASHPACK_TEST_CHILD_DIR") else {
+        return;
+    };
     let chain = std::env::var("CRASHPACK_TEST_CHAIN").unwrap() == "yes";
     let previous_called = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&previous_called);
@@ -340,13 +398,24 @@ fn real_panic_in_child_is_redacted_with_optional_chaining() {
             .env("CRASHPACK_TEST_CHAIN", chain)
             .output()
             .unwrap();
-        assert!(child.status.success(), "child failed: {}", String::from_utf8_lossy(&child.stderr));
-        let paths: Vec<_> = fs::read_dir(directory.path()).unwrap().map(|e| e.unwrap().path()).collect();
+        assert!(
+            child.status.success(),
+            "child failed: {}",
+            String::from_utf8_lossy(&child.stderr)
+        );
+        let paths: Vec<_> = fs::read_dir(directory.path())
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
         assert_eq!(paths.len(), 1);
         let report = read_report(&paths[0]);
         assert_eq!(report.panic_message, "oops [REDACTED]");
         assert!(report.source.is_some());
         assert!(report.backtrace.is_some());
-        assert!(!serde_json::to_string(&report).unwrap().contains("sample-secret"));
+        assert!(
+            !serde_json::to_string(&report)
+                .unwrap()
+                .contains("sample-secret")
+        );
     }
 }
