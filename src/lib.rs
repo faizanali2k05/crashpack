@@ -16,8 +16,8 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
-use tempfile::NamedTempFile;
 use std::time::{SystemTime, UNIX_EPOCH};
+use tempfile::NamedTempFile;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -232,9 +232,10 @@ fn path_start(rest: &str) -> bool {
     {
         return true;
     }
-    ["file://", "https://", "http://"]
-        .iter()
-        .any(|prefix| rest.get(..prefix.len()).is_some_and(|s| s.eq_ignore_ascii_case(prefix)))
+    ["file://", "https://", "http://"].iter().any(|prefix| {
+        rest.get(..prefix.len())
+            .is_some_and(|s| s.eq_ignore_ascii_case(prefix))
+    })
 }
 
 // Truncate at a UTF-8 boundary, keeping the requested limit in bytes.
@@ -307,7 +308,8 @@ pub struct TracingRingBuffer {
 
 impl fmt::Debug for TracingRingBuffer {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_struct("TracingRingBuffer")
+        formatter
+            .debug_struct("TracingRingBuffer")
             .field("capacity", &self.capacity)
             .field("max_event_bytes", &self.max_event_bytes)
             .finish_non_exhaustive()
@@ -355,7 +357,10 @@ impl TracingRingBuffer {
     /// Return a snapshot without waiting for another thread holding the lock.
     /// Returns `None` if the lock is busy or poisoned.
     pub fn try_snapshot(&self) -> Option<Vec<String>> {
-        self.inner.try_lock().ok().map(|events| events.iter().cloned().collect())
+        self.inner
+            .try_lock()
+            .ok()
+            .map(|events| events.iter().cloned().collect())
     }
 
     fn recent(&self, count: usize, nonblocking: bool) -> Vec<String> {
@@ -635,9 +640,7 @@ pub struct Crashpack {
 
 impl fmt::Debug for Crashpack {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Crashpack")
-            .finish_non_exhaustive()
+        formatter.debug_struct("Crashpack").finish_non_exhaustive()
     }
 }
 
@@ -709,7 +712,10 @@ impl Crashpack {
             use std::sync::atomic::{AtomicBool, Ordering};
 
             static IN_HOOK: AtomicBool = AtomicBool::new(false);
-            if IN_HOOK.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+            if IN_HOOK
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
                 struct Reset<'a>(&'a AtomicBool);
                 impl Drop for Reset<'_> {
                     fn drop(&mut self) {
@@ -764,7 +770,9 @@ impl Crashpack {
             source.file = self.sanitized(&source.file, self.limits.max_text_bytes);
         }
         let mut metadata = BTreeMap::new();
-        for (key, value) in self.metadata.iter()
+        for (key, value) in self
+            .metadata
+            .iter()
             .filter(|(key, _)| key.len() <= self.limits.max_metadata_key_bytes)
             .take(self.limits.max_metadata_entries)
         {
@@ -780,7 +788,11 @@ impl Crashpack {
         let mut tracing_events = Vec::new();
         let mut remaining = self.limits.max_tracing_bytes;
         if let Some(buffer) = &self.tracing {
-            for event in buffer.recent(self.limits.max_tracing_events, nonblocking).into_iter().rev() {
+            for event in buffer
+                .recent(self.limits.max_tracing_events, nonblocking)
+                .into_iter()
+                .rev()
+            {
                 if remaining == 0 || self.limits.max_event_bytes == 0 {
                     break;
                 }
@@ -794,23 +806,38 @@ impl Crashpack {
         Ok(CrashReport {
             panic_message: self.sanitized(message, self.limits.max_text_bytes),
             source,
-            backtrace: (self.include_backtrace && self.limits.max_backtrace_bytes > 0)
-                .then(|| self.sanitized(&Backtrace::force_capture().to_string(), self.limits.max_backtrace_bytes)),
-            application_version: self.application_version.as_deref()
+            backtrace: (self.include_backtrace && self.limits.max_backtrace_bytes > 0).then(|| {
+                self.sanitized(
+                    &Backtrace::force_capture().to_string(),
+                    self.limits.max_backtrace_bytes,
+                )
+            }),
+            application_version: self
+                .application_version
+                .as_deref()
                 .map(|version| self.sanitized(version, self.limits.max_text_bytes)),
             os: std::env::consts::OS.to_owned(),
             architecture: std::env::consts::ARCH.to_owned(),
-            target: option_env!("TARGET").map(|target| self.sanitized(target, self.limits.max_text_bytes)),
+            target: option_env!("TARGET")
+                .map(|target| self.sanitized(target, self.limits.max_text_bytes)),
             metadata,
             tracing_events,
-            attachments: if attachments { self.collect_attachments()? } else { Vec::new() },
+            attachments: if attachments {
+                self.collect_attachments()?
+            } else {
+                Vec::new()
+            },
             captured_at_unix,
         })
     }
 
     fn collect_attachments(&self) -> Result<Vec<Attachment>, CrashpackError> {
         if self.attachments.len() > self.limits.max_attachments {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "too many attachment providers").into());
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "too many attachment providers",
+            )
+            .into());
         }
         let mut names = BTreeSet::new();
         let mut total = 0usize;
@@ -829,10 +856,12 @@ impl Crashpack {
                     source: AttachmentError::Collection("duplicate attachment name".into()),
                 });
             }
-            let data = provider.collect().map_err(|source| CrashpackError::Attachment {
-                name: name.clone(),
-                source,
-            })?;
+            let data = provider
+                .collect()
+                .map_err(|source| CrashpackError::Attachment {
+                    name: name.clone(),
+                    source,
+                })?;
             if data.len() > self.limits.max_attachment_bytes
                 || data.len() > self.limits.max_total_attachment_bytes.saturating_sub(total)
             {
@@ -864,7 +893,11 @@ impl Crashpack {
             .tempfile_in(&self.output_dir)?)
     }
 
-    fn publish_report(&self, mut temp: NamedTempFile, extension: &str) -> Result<PathBuf, CrashpackError> {
+    fn publish_report(
+        &self,
+        mut temp: NamedTempFile,
+        extension: &str,
+    ) -> Result<PathBuf, CrashpackError> {
         temp.as_file_mut().flush()?;
         temp.as_file().sync_all()?;
         let base = format!("crash-{}-{}", std::process::id(), unix_nanos());
@@ -886,7 +919,8 @@ impl Crashpack {
         Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
             "could not find a unique crash report path",
-        ).into())
+        )
+        .into())
     }
 
     fn write_report_json(&self, report: &CrashReport) -> Result<PathBuf, CrashpackError> {
@@ -920,16 +954,26 @@ fn safe_attachment_name(name: &str) -> bool {
         || name.len() > 128
         || !name.as_bytes()[0].is_ascii_alphanumeric()
         || name.ends_with(['.', ' '])
-        || !name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b' '))
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b' '))
     {
         return false;
     }
-    let stem = name.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
     if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") {
         return false;
     }
     for prefix in ["COM", "LPT"] {
-        if stem.strip_prefix(prefix).is_some_and(|n| n.len() == 1 && matches!(n.as_bytes()[0], b'1'..=b'9')) {
+        if stem
+            .strip_prefix(prefix)
+            .is_some_and(|n| n.len() == 1 && matches!(n.as_bytes()[0], b'1'..=b'9'))
+        {
             return false;
         }
     }
@@ -989,7 +1033,9 @@ mod tests {
             .build();
         let _locked = buffer.inner.lock().unwrap();
         assert!(buffer.try_snapshot().is_none());
-        let report = collector.capture_inner("message", None, false, true).unwrap();
+        let report = collector
+            .capture_inner("message", None, false, true)
+            .unwrap();
         assert!(report.tracing_events.is_empty());
     }
 
